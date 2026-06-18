@@ -39,11 +39,11 @@ open since 2025-10-16.
 | SET_UTC_TIME | Verified (round-tripped, byte-exact) |
 | GET_FILE_LIST | Verified |
 | READ_FILE (start / data / end) | Verified, byte-equivalent to ViHealth export |
-| Live SpO2 + HR stream | Verified |
+| Live SpO2 + HR stream | Verified (`cmd=0x04` parsed header — short polling sessions; no multi-hour run tested) |
 | `cmd=0xFF` auth derivation | Verified (algorithm reproduced from scratch) |
 | `cmd=0x10` setup step | Send-and-ack only, exact purpose unknown |
 | GET_CONFIG / SET_CONFIG | Verified (plaintext on this firmware; AES path unused) |
-| Real-time waveform / PPG | Documented; not yet exercised |
+| Real-time waveform / PPG | Documented; not yet exercised — the PPG sample body in `cmd=0x03`/`0x04` replies is present in traffic but has not been decoded/validated against a reference, and no long-duration live stream has been run |
 | FACTORY_RESET (`cmd=0xE3`) | Verified — wipes settings AND recordings (no settings-only path) |
 | FACTORY_RESET_ALL (`cmd=0xEE`) | Verified — powers ring off, needs USB to wake; do not issue |
 | OTA | Documented; not yet exercised |
@@ -530,7 +530,7 @@ File type values (from vendor SDK):
 | Value | Name | Description |
 |---|---|---|
 | 0 | OXY | Oximetry (SpO2 + HR + motion) — the main sleep recording |
-| 1 | PPG | Raw photoplethysmogram |
+| 1 | PPG | Raw photoplethysmogram. SDK constant only — **never observed as a stored file** in real traffic. Every recording the ring writes to flash has been type 0 (1 sample/sec). Raw PPG appears to be available only via the live-streaming commands (`cmd=0x03` / `cmd=0x04`), not as a stored file. |
 | 2 | (reserved) | Observed in SDK constants; purpose unknown |
 
 The reply's first 4 bytes are a u32 LE file size. Remaining bytes are
