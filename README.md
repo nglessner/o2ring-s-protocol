@@ -454,8 +454,10 @@ against the SpO₂ / HR / battery values shown on the ring's display:
 ```
 [0..1]   u16 LE  packet counter (increments by 1 per reply)
 [2..4]   bytes   00 00 02      constant in observed traffic
-[5]      u8      ring state flag
-                   0x01 = idle (file commands work)
+[5]      u8      ring state / contact flag
+                   0x00 = no finger contact (observed off-finger on
+                          2D010002; file commands still work normally)
+                   0x01 = idle, finger present (file commands work)
                    0x03 = a file handle is open (cmd=0xF1 silently hangs;
                           see "the F1 wedge" below)
 [6]      u8      SpO₂ percent (matches on-ring display)
@@ -584,12 +586,26 @@ end-to-end against a T8520 with firmware `2D010002`:
      cmd=0xF4 READ_FILE_END (empty, seq=M)                ack
 ```
 
-On firmware `2D010001`, live sampling (`cmd=0x04`) and file transfer
-share a session freely as long as the implementation serialises BLE I/O.
-Verified by polling `cmd=0x04` at 1 Hz for ~80 s and then running the
-full file-transfer sequence
-`cmd=0xF4 → cmd=0xF1 → cmd=0xF2 → cmd=0xF3 (chunked) → cmd=0xF4`
-on the same link, with the live poll interleaved between file commands.
+Live sampling (`cmd=0x04`) and file transfer **share a session freely**,
+as long as the implementation serialises BLE I/O (one outstanding request
+at a time). An earlier revision of this doc claimed they were mutually
+exclusive — that live sampling "gates out file commands until disconnect."
+That was wrong: it conflated dropping the live poll with the unrelated
+handshake fixes (CCCD `0x0100`, `SET_UTC_TIME`, ATT MTU negotiation) that
+are what actually unblock `cmd=0xF2`.
+
+Verified on two firmwares:
+
+- **`2D010001`** (@paucapo, #4): poll `cmd=0x04` at 1 Hz for ~80 s, then
+  run `cmd=0xF4 → cmd=0xF1 → cmd=0xF2 → cmd=0xF3 (chunked) → cmd=0xF4` on
+  the same link with the live poll interleaved between file commands.
+- **`2D010002`**: `cmd=0xF2` succeeds immediately after a `cmd=0x04` poll
+  with **no intervening `cmd=0xF4`** and no disconnect — both on-finger
+  (ring actively streaming and auto-recording to flash) and off-finger
+  (idle, no-contact sentinel in the live data). A `cmd=0x04` poll injected
+  **between two `cmd=0xF3` chunks** produced a file byte-identical to a
+  clean pull, so the interleave is safe mid-transfer, not merely
+  sequential.
 
 `cmd=0xE1` GET_INFO can be issued at any point in the flow without
 disrupting state.
